@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hsans Career</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<script>try{if(localStorage.getItem('hc-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="login-form" class="login-card">
+    <img src="/logo.svg" width="64" height="64" alt="">
+    <div class="brand-text"><span class="brand-name">Hsans</span><span class="brand-sub">CAREER</span></div>
+    <label for="password">Kata sandi</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="btn btn-primary" type="submit">Masuk</button>
+    <p id="login-msg" class="msg" role="alert"></p>
+  </form>
+</div>
+
+<div id="app" class="shell" hidden>
+  <nav class="side" aria-label="Navigasi utama">
+    <div class="brand">
+      <img src="/logo.svg" width="46" height="46" alt="Logo Hsans Career">
+      <div class="brand-text"><span class="brand-name">Hsans</span><span class="brand-sub">CAREER</span></div>
+    </div>
+    <span class="side-label">NAVIGASI UTAMA</span>
+    <div id="nav" class="nav"></div>
+    <button id="logout" class="btn btn-ghost side-logout" type="button">Keluar</button>
+  </nav>
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <div class="hello">Halo, <strong>Hasanudin</strong></div>
+        <h1 id="page-title">Dashboard Utama</h1>
+      </div>
+      <span id="quota" class="pill"></span>
+      <button id="sync" class="btn btn-soft" type="button">Sinkron Gmail</button>
+      <button id="theme" class="icon-btn" type="button" aria-label="Ganti tema terang atau gelap"></button>
+      <span class="avatar" aria-hidden="true">H</span>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+<nav id="tabbar" class="tabbar" aria-label="Navigasi bawah" hidden></nav>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
