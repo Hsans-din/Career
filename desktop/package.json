@@ -1,0 +1,23 @@
+{
+  "name": "hsans-career-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplikasi desktop Hsans Career: menampilkan job portal di dalam jendela aplikasi.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "id.hsans.career",
+    "productName": "Hsans Career",
+    "files": ["main.js", "preload.js", "package.json"],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

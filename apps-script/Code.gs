@@ -23,7 +23,7 @@ function doPost(e) {
   }
 }
 
-/** data: { id, to, subject, body, company, position? } - subject dan body sudah berisi data asli.
+/** data: { id, to, subject, body, company, position?, cv_file_id?, template_id? } - subject dan body sudah berisi data asli.
  *  company dan position mengisi template surat pengantar yang dilampirkan sebagai PDF. */
 function kirimLamaran_(data) {
   if (!data.id) throw new Error('id lamaran kosong');
@@ -49,7 +49,7 @@ function kirimLamaran_(data) {
       subject: data.subject,
       body: data.body,
       name: NAMA_PENGIRIM,
-      attachments: [buatSurat_(data), ambilCv_()]
+      attachments: [buatSurat_(data), ambilCv_(data.cv_file_id)]
     });
 
     props.setProperty(kunciKirim, new Date().toISOString());
@@ -64,7 +64,7 @@ function kirimLamaran_(data) {
 function buatSurat_(data) {
   const perusahaan = String(data.company).trim();
   const nama = ('Surat Pengantar - Hasanudin - ' + perusahaan).replace(/[\\/:*?"<>|]/g, ' ');
-  const salinan = DriveApp.getFileById(prop_('SURAT_TEMPLATE_ID')).makeCopy(nama);
+  const salinan = DriveApp.getFileById(idDrive_(data.template_id, 'SURAT_TEMPLATE_ID')).makeCopy(nama);
   try {
     const doc = DocumentApp.openById(salinan.getId());
     const isi = doc.getBody();
@@ -133,8 +133,14 @@ function tesDeteksi() {
   console.log(JSON.stringify(deteksiLamaran_(14), null, 2));
 }
 
-function ambilCv_() {
-  const file = DriveApp.getFileById(prop_('CV_FILE_ID'));
+/** Pakai ID dari kiriman (CV/surat per posisi) bila valid, kalau tidak pakai Script Property bawaan. */
+function idDrive_(dariKiriman, namaProp) {
+  const id = String(dariKiriman || '');
+  return /^[\w-]{20,}$/.test(id) ? id : prop_(namaProp);
+}
+
+function ambilCv_(cvFileId) {
+  const file = DriveApp.getFileById(idDrive_(cvFileId, 'CV_FILE_ID'));
   return file.getMimeType() === 'application/pdf' ? file.getBlob() : file.getAs('application/pdf');
 }
 

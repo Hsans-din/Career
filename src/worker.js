@@ -94,6 +94,11 @@ async function handleApi(request, env, url) {
     await env.DB.prepare('DELETE FROM applications WHERE id = ?').bind(Number(m[1])).run();
     return json({ ok: true });
   }
+  if (path === '/api/positions' && method === 'GET') return json({ ok: true, positions: await listPositions(env) });
+  if (path === '/api/positions' && method === 'POST') return savePosition(env, null, await body(request));
+  const pm = path.match(/^\/api\/positions\/(\d+)$/);
+  if (pm && method === 'PUT') return savePosition(env, Number(pm[1]), await body(request));
+  if (pm && method === 'DELETE') return deletePosition(env, Number(pm[1]));
   if (path === '/api/preview' && method === 'POST') return previewEmail(env, await body(request));
   if (path === '/api/send' && method === 'POST') return sendApplication(env, await body(request));
   if (path === '/api/settings' && method === 'GET') return json({ ok: true, settings: await getSettings(env), keySet: !!env.APPS_SCRIPT_KEY });
@@ -190,6 +195,73 @@ async function saveSettings(env, data) {
   }
   if (stmts.length) await env.DB.batch(stmts);
   return json({ ok: true, settings: await getSettings(env) });
+}
+
+/* ---------- Posisi dan dokumen (CV + surat pengantar per posisi) ---------- */
+
+let positionsReady = false;
+
+function driveId(url) {
+  const u = String(url || '');
+  const m = u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/);
+  return m ? m[1] : '';
+}
+
+async function ensurePositions(env) {
+  if (positionsReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS positions (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       name TEXT NOT NULL UNIQUE,
+       cv_url TEXT NOT NULL DEFAULT '',
+       cover_url TEXT NOT NULL DEFAULT '',
+       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+     )`
+  ).run();
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM positions').first();
+  if (!n.n) {
+    const st = await getSettings(env);
+    await env.DB.prepare('INSERT OR IGNORE INTO positions (name, cv_url, cover_url) VALUES (?, ?, ?)')
+      .bind(st.default_position, st.cv_url, st.cover_doc_url).run();
+  }
+  positionsReady = true;
+}
+
+async function listPositions(env) {
+  await ensurePositions(env);
+  const { results } = await env.DB.prepare('SELECT * FROM positions ORDER BY id').all();
+  return results;
+}
+
+async function savePosition(env, id, d) {
+  await ensurePositions(env);
+  const name = clean(d.name, 150);
+  if (!name) throw new HttpError(400, 'Nama posisi wajib diisi');
+  if (/[{}]/.test(name)) throw new HttpError(400, 'Nama posisi tidak boleh berisi { }');
+  const cv = clean(d.cv_url, 1000);
+  const cover = clean(d.cover_url, 1000);
+  for (const [label, v] of [['CV', cv], ['surat pengantar', cover]]) {
+    if (v && (!/^https:\/\//.test(v) || !driveId(v))) throw new HttpError(400, `Link ${label} harus link Google Drive atau Docs (https://...)`);
+  }
+  try {
+    const row = id
+      ? await env.DB.prepare('UPDATE positions SET name = ?, cv_url = ?, cover_url = ? WHERE id = ? RETURNING *').bind(name, cv, cover, id).first()
+      : await env.DB.prepare('INSERT INTO positions (name, cv_url, cover_url) VALUES (?, ?, ?) RETURNING *').bind(name, cv, cover).first();
+    if (!row) throw new HttpError(404, 'Posisi tidak ditemukan');
+    return json({ ok: true, position: row });
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    if (/UNIQUE/i.test(String(err.message))) throw new HttpError(409, 'Nama posisi itu sudah ada');
+    throw err;
+  }
+}
+
+async function deletePosition(env, id) {
+  await ensurePositions(env);
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM positions').first();
+  if (n.n <= 1) throw new HttpError(400, 'Minimal harus ada satu posisi');
+  await env.DB.prepare('DELETE FROM positions WHERE id = ?').bind(id).run();
+  return json({ ok: true });
 }
 
 /* ---------- Lamaran ---------- */
@@ -311,8 +383,11 @@ async function previewEmail(env, d) {
 }
 
 async function sendApplication(env, d) {
+  await ensurePositions(env);
   const settings = await getSettings(env);
   const { email, company, position } = validateSendInput(d, settings);
+  const jobUrl = clean(d.job_url, 1000);
+  if (jobUrl && !/^https?:\/\//.test(jobUrl)) throw new HttpError(400, 'Link lowongan harus diawali https://');
   if (!settings.apps_script_url || !env.APPS_SCRIPT_KEY) throw new HttpError(400, 'Apps Script belum terhubung. Atur di menu Pengaturan.');
 
   const v = vars(settings, company, position);
@@ -338,14 +413,16 @@ async function sendApplication(env, d) {
     app = await env.DB.prepare("UPDATE applications SET status = 'mengirim', error = '', updated_at = ? WHERE id = ? RETURNING *").bind(now, existing.id).first();
   } else {
     app = await env.DB.prepare(
-      `INSERT INTO applications (company, position, email, source, status, send_key, created_at, updated_at)
-       VALUES (?, ?, ?, 'Email', 'mengirim', ?, ?, ?) RETURNING *`
-    ).bind(company, position, email, sendKey, now, now).first();
+      `INSERT INTO applications (company, position, email, source, job_url, status, send_key, created_at, updated_at)
+       VALUES (?, ?, ?, 'Email', ?, 'mengirim', ?, ?, ?) RETURNING *`
+    ).bind(company, position, email, jobUrl, sendKey, now, now).first();
   }
 
+  const posRow = await env.DB.prepare('SELECT cv_url, cover_url FROM positions WHERE lower(name) = lower(?)').bind(position).first().catch(() => null);
+  const docs = { cv_file_id: driveId(posRow && posRow.cv_url), template_id: driveId(posRow && posRow.cover_url) };
   let result;
   try {
-    result = await callAppsScript(env, { action: 'send', id: sendKey, to: email, subject, body: text, company, position }, settings);
+    result = await callAppsScript(env, { action: 'send', id: sendKey, to: email, subject, body: text, company, position, ...docs }, settings);
   } catch (err) {
     result = { ok: false, error: err.message };
   }

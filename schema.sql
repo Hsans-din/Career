@@ -33,3 +33,12 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_login_ip ON login_attempts(ip, at);
+
+-- CV dan surat pengantar per posisi. Dibuat otomatis oleh Worker bila belum ada.
+CREATE TABLE IF NOT EXISTS positions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  cv_url TEXT NOT NULL DEFAULT '',
+  cover_url TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
