@@ -159,3 +159,23 @@ td select{min-height:36px;width:auto}
 .capform{padding:14px 16px;border-top:1px solid var(--line)}
 .rec{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);margin-top:12px}
 @media (max-width:860px){.sendrow{grid-template-columns:1fr}}
+
+.ghost{border-color:transparent;background:transparent;color:var(--mute)}
+.nav-cycle{margin-left:auto}
+.ptabs{display:inline-flex;align-items:center;gap:6px}.ptabs[hidden]{display:none}
+.ptab.icon{min-height:36px;width:40px;padding:0;justify-content:center;gap:0;opacity:.55}
+.ptab.icon.on{opacity:1}
+.ptab.icon.add{border-style:dashed;color:var(--mute);font-size:20px;opacity:.7}
+.vsep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.srcform{padding:14px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+.bbar{flex-wrap:wrap}
+#nav-show{flex:0 0 auto}
+@media(min-width:861px){
+.nv-1 .side{flex:0 0 88px;padding:20px 10px}
+.nv-1 .nav-link{justify-content:center;padding:0}
+.nv-1 .nav-link span,.nv-1 .brand-text,.nv-1 .brand img,.nv-1 .side-label{display:none}
+.nv-1 .brand{justify-content:center}.nv-1 .nav-cycle{margin-left:0}
+.nv-1 .side-logout{font-size:11px;padding:0}
+.nv-2 .side{display:none}
+}
+@media(max-width:860px){#nav-cycle,#nav-show{display:none!important}}

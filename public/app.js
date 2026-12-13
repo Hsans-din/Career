@@ -40,6 +40,26 @@
     { id: 'saya', label: 'Saya', icon: 'user' }
   ];
 
+  /* Menu samping tiga tahap: 0 penuh, 1 ikon saja, 2 hilang (ikon garis tiga memunculkannya lagi). */
+  var NAVICON = { cycle: 'M4 6h16M4 12h16M4 18h16', show: 'M4 6h16M4 12h16M4 18h16' };
+  function setNav(n) {
+    var sh = document.querySelector('.shell');
+    sh.classList.toggle('nv-1', n === 1); sh.classList.toggle('nv-2', n === 2);
+    try { localStorage.setItem('hc-nav', String(n)); } catch (e) { /* abaikan */ }
+    document.getElementById('nav-show').hidden = n !== 2;
+    setNav.cur = n;
+    window.dispatchEvent(new Event('resize'));
+  }
+  (function () {
+    var n = 0; try { n = Number(localStorage.getItem('hc-nav')) || 0; } catch (e) { /* abaikan */ }
+    var svg = function (d, sz) { return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="' + d + '"></path></svg>'; };
+    document.getElementById('nav-cycle').innerHTML = svg('M15 6l-6 6 6 6', 18);
+    document.getElementById('nav-show').innerHTML = svg(NAVICON.show, 20);
+    document.getElementById('nav-cycle').addEventListener('click', function () { setNav(((setNav.cur || 0) + 1) % 3); });
+    document.getElementById('nav-show').addEventListener('click', function () { setNav(0); });
+    setNav(n > 2 ? 0 : n);
+  })();
+
   var state = { apps: [], settings: null, summary: null, positions: [] };
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var view = $('#view');
@@ -410,6 +430,16 @@
   };
 
   /* ---------- Job Portal: jendela di dalam aplikasi desktop; di browser biasa tab baru ---------- */
+  function curPos() { return (state.positions[0] && state.positions[0].name) || state.settings.default_position; }
+  function customSources() { try { return JSON.parse(localStorage.getItem('hc-sources') || '[]'); } catch (e) { return []; } }
+  function allPortals() {
+    return PORTALS.concat(customSources().map(function (c) {
+      var host = ''; try { host = new URL(c.url).hostname.replace(/^www\./, ''); } catch (e) { /* abaikan */ }
+      return { name: c.name, color: '#6b7690', home: c.url, search: '', url: c.url, custom: true, host: new RegExp(host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') || '^$') };
+    }));
+  }
+  function portalUrl(p, kw) { return p.custom ? p.url : p.search + encodeURIComponent(kw); }
+
   PAGES.portal = function () {
     var D = window.hsansDesktop || null;
     var P = PAGES.portal;
@@ -422,15 +452,19 @@
           '<span class="badge s-dibuka">Menunggu konfirmasi</span><button class="btn btn-sm btn-soft" type="button" data-done="' + a.id + '">Sudah dilamar</button><button class="btn btn-sm" type="button" data-cancel="' + a.id + '">Batal</button></div>';
       }).join('') : '<p class="empty">Belum ada. Lowongan yang Anda catat dari portal muncul di sini.</p>') + '</section>';
 
-    var head = '<section class="card tabsrow">' + PORTALS.map(function (p, i) {
-      return '<button type="button" class="ptab' + (i === cur ? ' on' : '') + '" data-ptab="' + i + '">' + '<span class="pl" style="background:' + p.color + '">' + p.name.charAt(0) + '</span>' + p.name + '</button>';
-    }).join('') + '<span style="flex:1 1 20px"></span><label class="sub" for="p-pos">Posisi dilamar</label><select id="p-pos" style="width:auto;max-width:100%">' + posOptions(P.pos || kw) + '</select></section>';
-
+    var PT = allPortals();
+    if (cur >= PT.length) cur = 0;
     var body;
     if (D) {
-      body = '<section class="card browser"><div class="bbar"><button class="icon-btn sm" type="button" id="b-back" aria-label="Kembali">' + icon('chev', 16).replace('<svg', '<svg style="transform:scaleX(-1)"') + '</button>' +
+      var tabsHtml = PT.map(function (p, i) {
+        return '<button type="button" class="ptab icon' + (i === cur ? ' on' : '') + '" data-ptab="' + i + '" aria-label="' + esc(p.name) + '" title="' + esc(p.name) + '"><span class="pl" style="background:' + p.color + '">' + esc(p.name.charAt(0)) + '</span></button>';
+      }).join('');
+      body = '<section class="card browser"><div class="bbar"><button class="icon-btn sm ghost" type="button" id="tabs-toggle" aria-expanded="true" aria-label="Sembunyikan ikon portal" title="Sembunyikan ikon portal">' + icon('chev', 16).replace('<svg', '<svg style="transform:scaleX(-1)"') + '</button>' +
+        '<span id="ptabs" class="ptabs">' + tabsHtml + '<button type="button" class="ptab icon add" id="src-add" aria-expanded="false" aria-label="Tambah sumber lamaran lain" title="Tambah sumber lamaran lain">+</button><span class="vsep" aria-hidden="true"></span></span>' +
+        '<button class="icon-btn sm" type="button" id="b-back" aria-label="Kembali">' + icon('chev', 16).replace('<svg', '<svg style="transform:scaleX(-1)"') + '</button>' +
         '<button class="icon-btn sm" type="button" id="b-fwd" aria-label="Maju">' + icon('chev', 16) + '</button>' +
         '<input id="b-url" type="url" aria-label="Alamat halaman" placeholder="https://"><span class="login-ok"><i class="dot" style="background:var(--ok)"></i>Login tersimpan</span></div>' +
+        '<form id="src-form" class="form srcform" hidden><div class="row"><div class="form"><label for="sn">Nama sumber</label><input id="sn" placeholder="Website PT Contoh"></div><div class="form" style="flex:2 1 280px"><label for="su">Alamat halaman karier</label><input id="su" type="url" placeholder="https://perusahaan.co.id/karier"></div></div><span class="msg" id="sm" role="alert"></span><div class="actions"><button class="btn btn-primary btn-sm" type="submit">Tambah</button><button class="btn btn-sm" type="button" id="src-cancel">Batal</button></div></form>' +
         '<div id="portal-slot" class="slot"></div>' +
         '<div class="capbar"><span id="cap-text" class="cap-text">Buka lowongan, lalu klik Lamar di portal.</span><button class="btn btn-primary btn-sm" type="button" id="cap-btn">Catat sudah dilamar</button></div>' +
         '<form id="cap-form" class="form capform" hidden><div class="row"><div class="form"><label for="c-company">Perusahaan</label><input id="c-company"></div><div class="form"><label for="c-title">Posisi di portal</label><input id="c-title"></div></div><div class="actions"><button class="btn btn-primary btn-sm" type="submit">Simpan catatan</button><button class="btn btn-sm" type="button" id="cap-cancel">Batal</button></div></form></section>';
@@ -440,13 +474,12 @@
         '<div class="row"><div class="form"><label for="p-company">Perusahaan</label><input id="p-company" required></div><div class="form"><label for="p-source">Portal</label><select id="p-source">' + SOURCES.filter(function (s) { return s !== 'Email'; }).map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></div></div>' +
         '<div class="actions"><button class="btn btn-primary" type="submit">Buka &amp; Catat</button>' + PORTALS.map(function (p) { return '<a class="btn btn-soft btn-sm" target="_blank" rel="noopener noreferrer" href="' + p.search + encodeURIComponent(kw) + '">Cari di ' + p.name + '</a>'; }).join('') + '</div></form></section>';
     }
-    view.innerHTML = '<div style="display:flex;flex-direction:column;gap:14px">' + head + body + listHtml + '</div>';
+    view.innerHTML = '<div style="display:flex;flex-direction:column;gap:14px">' + body + listHtml + '</div>';
 
-    $('#p-pos').addEventListener('change', function () { P.pos = this.value; });
     view.querySelectorAll('[data-ptab]').forEach(function (b) {
       b.addEventListener('click', function () {
         P.cur = Number(b.dataset.ptab);
-        if (D) { D.portalOpen(PORTALS[P.cur].search + encodeURIComponent(P.pos || kw)); view.querySelectorAll('[data-ptab]').forEach(function (x) { x.classList.toggle('on', x === b); }); }
+        if (D) { D.portalOpen(portalUrl(PT[P.cur], curPos())); view.querySelectorAll('[data-ptab]').forEach(function (x) { x.classList.toggle('on', x === b); }); }
         else PAGES.portal();
       });
     });
@@ -463,7 +496,7 @@
       });
       $('#p-form').addEventListener('submit', function (e) {
         e.preventDefault();
-        var url = $('#p-url').value.trim(), company = $('#p-company').value.trim(), position = $('#p-pos').value;
+        var url = $('#p-url').value.trim(), company = $('#p-company').value.trim(), position = curPos();
         if (!/^https:\/\//.test(url) || !company) { toast('Isi link lowongan (https://) dan nama perusahaan', true); return; }
         var tab = window.open(url, '_blank');
         if (tab) { try { tab.opener = null; } catch (err) { /* abaikan */ } }
@@ -497,15 +530,31 @@
       var urlKey = i.url.split('#')[0];
       var company = guessCompany(i.title);
       var src = 'Lainnya';
-      PORTALS.forEach(function (p) { if (p.host.test(i.url.toLowerCase())) src = p.name; });
+      PT.forEach(function (p) { if (p.host.test(i.url.toLowerCase())) src = p.custom ? 'Lainnya' : p.name; });
       var dupe = state.apps.some(function (a) { return a.job_url && a.job_url.split('#')[0] === urlKey; });
       if (dupe) { toast('Lowongan ini sudah tercatat.'); return; }
       if (!company) { $('#cap-btn').click(); toast('Isi nama perusahaan, lalu simpan.'); return; }
-      api('/api/applications', { method: 'POST', body: { company: company, position: $('#p-pos').value, source: src, job_url: /^https:\/\//.test(i.url) ? i.url : '', status: 'dibuka' } })
+      api('/api/applications', { method: 'POST', body: { company: company, position: curPos(), source: src, job_url: /^https:\/\//.test(i.url) ? i.url : '', status: 'dibuka' } })
         .then(function () { toast('Tercatat otomatis: ' + company + ' (' + src + '). Cek perusahaan di Lamaran bila salah.'); return reload(); })
         .catch(function (err) { toast(err.message, true); });
     });
-    D.portalOpen(P.last || (PORTALS[cur].search + encodeURIComponent(P.pos || kw)));
+    D.portalOpen(P.last || portalUrl(PT[cur], curPos()));
+    $('#tabs-toggle').addEventListener('click', function () {
+      var box = $('#ptabs'), hide = !box.hidden; box.hidden = hide; this.setAttribute('aria-expanded', hide ? 'false' : 'true');
+      this.setAttribute('aria-label', hide ? 'Tampilkan ikon portal' : 'Sembunyikan ikon portal');
+      setTimeout(place, 0);
+    });
+    $('#src-add').addEventListener('click', function () { var f = $('#src-form'); f.hidden = !f.hidden; this.setAttribute('aria-expanded', f.hidden ? 'false' : 'true'); setTimeout(place, 0); if (!f.hidden) $('#sn').focus(); });
+    $('#src-cancel').addEventListener('click', function () { $('#src-add').click(); });
+    $('#src-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var n = $('#sn').value.trim(), u = $('#su').value.trim();
+      if (!n || n.length > 40) { $('#sm').textContent = 'Nama sumber wajib diisi (maksimal 40 huruf).'; return; }
+      if (!/^https:\/\//.test(u)) { $('#sm').textContent = 'Alamat harus diawali https://'; return; }
+      var list = customSources(); list.push({ name: n, url: u });
+      try { localStorage.setItem('hc-sources', JSON.stringify(list.slice(-8))); } catch (err) { /* abaikan */ }
+      P.cur = PORTALS.length + list.length - 1; P.last = u; PAGES.portal();
+    });
     $('#b-back').addEventListener('click', function () { D.portalBack(); });
     $('#b-fwd').addEventListener('click', function () { D.portalForward(); });
     $('#b-url').addEventListener('keydown', function (e) { if (e.key === 'Enter' && /^https:\/\//.test(this.value.trim())) D.portalOpen(this.value.trim()); });
@@ -525,8 +574,8 @@
       var company = $('#c-company').value.trim();
       if (!company) { toast('Isi nama perusahaan', true); return; }
       var src = 'Lainnya';
-      PORTALS.forEach(function (p) { if (p.host.test(info.url.toLowerCase())) src = p.name; });
-      api('/api/applications', { method: 'POST', body: { company: company, position: $('#p-pos').value, source: src, job_url: /^https:\/\//.test(info.url) ? info.url : '', status: 'dibuka' } })
+      PT.forEach(function (p) { if (p.host.test(info.url.toLowerCase())) src = p.custom ? 'Lainnya' : p.name; });
+      api('/api/applications', { method: 'POST', body: { company: company, position: curPos(), source: src, job_url: /^https:\/\//.test(info.url) ? info.url : '', status: 'dibuka' } })
         .then(function () { P.last = info.url; toast('Tercatat: ' + company + ' (' + src + ').'); return reload(); })
         .catch(function (err) { toast(err.message, true); });
     });
