@@ -40,5 +40,6 @@ CREATE TABLE IF NOT EXISTS positions (
   name TEXT NOT NULL UNIQUE,
   cv_url TEXT NOT NULL DEFAULT '',
   cover_url TEXT NOT NULL DEFAULT '',
+  portfolio_url TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

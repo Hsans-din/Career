@@ -218,6 +218,8 @@ async function ensurePositions(env) {
        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
      )`
   ).run();
+  // Kolom link portofolio per posisi ditambahkan belakangan; abaikan bila sudah ada.
+  await env.DB.prepare("ALTER TABLE positions ADD COLUMN portfolio_url TEXT NOT NULL DEFAULT ''").run().catch(() => null);
   const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM positions').first();
   if (!n.n) {
     const st = await getSettings(env);
@@ -243,10 +245,12 @@ async function savePosition(env, id, d) {
   for (const [label, v] of [['CV', cv], ['surat pengantar', cover]]) {
     if (v && (!/^https:\/\//.test(v) || !driveId(v))) throw new HttpError(400, `Link ${label} harus link Google Drive atau Docs (https://...)`);
   }
+  const portfolio = clean(d.portfolio_url, 1000);
+  if (portfolio && !/^https:\/\/[^\s{}]+\.[^\s{}]+$/.test(portfolio)) throw new HttpError(400, 'Link portofolio harus diawali https:// dan berupa alamat yang valid');
   try {
     const row = id
-      ? await env.DB.prepare('UPDATE positions SET name = ?, cv_url = ?, cover_url = ? WHERE id = ? RETURNING *').bind(name, cv, cover, id).first()
-      : await env.DB.prepare('INSERT INTO positions (name, cv_url, cover_url) VALUES (?, ?, ?) RETURNING *').bind(name, cv, cover).first();
+      ? await env.DB.prepare('UPDATE positions SET name = ?, cv_url = ?, cover_url = ?, portfolio_url = ? WHERE id = ? RETURNING *').bind(name, cv, cover, portfolio, id).first()
+      : await env.DB.prepare('INSERT INTO positions (name, cv_url, cover_url, portfolio_url) VALUES (?, ?, ?, ?) RETURNING *').bind(name, cv, cover, portfolio).first();
     if (!row) throw new HttpError(404, 'Posisi tidak ditemukan');
     return json({ ok: true, position: row });
   } catch (err) {
@@ -335,12 +339,12 @@ function fill(template, vars) {
   return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (all, k) => (vars[k] !== undefined ? vars[k] : all));
 }
 
-function vars(settings, company, position) {
+function vars(settings, company, position, portfolio) {
   return {
     nama_perusahaan: company,
     posisi: position,
     tanggal: tanggalIndonesia(),
-    link_portofolio: settings.portfolio_url,
+    link_portofolio: portfolio || settings.portfolio_url,
     link_cv: settings.cv_url
   };
 }
@@ -374,11 +378,17 @@ function validateSendInput(d, settings) {
   return { email, company, position };
 }
 
+async function positionPortfolio(env, position) {
+  await ensurePositions(env);
+  const r = await env.DB.prepare('SELECT portfolio_url FROM positions WHERE lower(name) = lower(?)').bind(position).first().catch(() => null);
+  return (r && r.portfolio_url) || '';
+}
+
 async function previewEmail(env, d) {
   const settings = await getSettings(env);
   const company = clean(d.company, 150) || '{{nama_perusahaan}}';
   const position = clean(d.position, 150) || settings.default_position;
-  const v = vars(settings, company, position);
+  const v = vars(settings, company, position, await positionPortfolio(env, position));
   return json({ ok: true, subject: fill(settings.email_subject, v), body: fill(settings.email_body, v), coverText: fill(settings.cover_text, v) });
 }
 
@@ -390,7 +400,7 @@ async function sendApplication(env, d) {
   if (jobUrl && !/^https?:\/\//.test(jobUrl)) throw new HttpError(400, 'Link lowongan harus diawali https://');
   if (!settings.apps_script_url || !env.APPS_SCRIPT_KEY) throw new HttpError(400, 'Apps Script belum terhubung. Atur di menu Pengaturan.');
 
-  const v = vars(settings, company, position);
+  const v = vars(settings, company, position, await positionPortfolio(env, position));
   const subject = fill(settings.email_subject, v);
   const text = fill(settings.email_body, v);
   if (/\{\{.*?\}\}/.test(subject + text)) throw new HttpError(400, 'Template email masih punya placeholder yang tidak dikenal');

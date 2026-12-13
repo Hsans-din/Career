@@ -22,7 +22,14 @@
     chev: 'M9 6l6 6-6 6',
     logout: 'M15 3h4v18h-4M10 17l5-5-5-5M15 12H3',
     sun: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19',
-    moon: 'M21 13A9 9 0 1111 3a7 7 0 0010 10z'
+    moon: 'M21 13A9 9 0 1111 3a7 7 0 0010 10z',
+    download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+    link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+    close: 'M6 6l12 12M18 6L6 18',
+    doc: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
+    info: 'M12 8h.01M11 12h1v5h1M3 12a9 9 0 1018 0 9 9 0 00-18 0'
   };
   var MENU = [
     { id: 'dashboard', label: 'Dashboard Utama' },
@@ -188,6 +195,7 @@
     document.title = menu.label + ' - Hsans Career';
     renderNav(page);
     renderQuota();
+    closePreview();
     if (window.hsansDesktop && page !== 'portal') window.hsansDesktop.portalHide();
     PAGES[page](hash[1]);
   }
@@ -601,44 +609,128 @@
   }
   function openLink(url, label) { return url ? '<a class="btn btn-sm btn-soft" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : ''; }
 
+  /* Pratinjau dokumen Drive: jendela melayang seperti di STARLITE (ikon tipe file, Unduh, salin link, tutup). */
+  function driveInfo(url) {
+    var m = String(url || '').match(/\/d\/([\w-]{20,})/) || String(url || '').match(/[?&]id=([\w-]{20,})/);
+    if (!m) return null;
+    var isDoc = /docs\.google\.com\/document/.test(url);
+    return {
+      id: m[1],
+      preview: isDoc ? 'https://docs.google.com/document/d/' + m[1] + '/preview' : 'https://drive.google.com/file/d/' + m[1] + '/preview',
+      download: isDoc ? 'https://docs.google.com/document/d/' + m[1] + '/export?format=pdf' : 'https://drive.google.com/uc?export=download&id=' + m[1]
+    };
+  }
+  function closePreview() {
+    var m = document.getElementById('pv-modal');
+    if (!m) return;
+    document.removeEventListener('keydown', closePreview.onKey);
+    var back = closePreview.back; m.remove();
+    if (back && document.body.contains(back)) back.focus();
+  }
+  function openPreview(p, kind, trigger) {
+    var url = kind === 'cv' ? p.cv_url : p.cover_url;
+    var info = driveInfo(url);
+    if (!info) { toast('Link dokumen belum diisi atau tidak valid', true); return; }
+    closePreview();
+    closePreview.back = trigger;
+    var m = document.createElement('div');
+    m.id = 'pv-modal'; m.className = 'pvm'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Pratinjau dokumen');
+    m.innerHTML = '<div class="pvm-card"><div class="pvm-head">' +
+      '<span class="pvm-ico" style="background:' + (kind === 'cv' ? '#be123c1a' : '#2b4fc71a') + ';color:' + (kind === 'cv' ? '#be123c' : '#2b4fc7') + '">' + icon('doc', 17) + '</span>' +
+      '<div class="pvm-t"><p>' + (kind === 'cv' ? 'CV' : 'Surat Pengantar') + '</p><span>' + esc(p.name) + '</span></div>' +
+      '<a class="pvm-dl" href="' + esc(info.download) + '" target="_blank" rel="noopener noreferrer" title="Unduh" aria-label="Unduh dokumen">' + icon('download', 14) + '<span>Unduh</span></a>' +
+      '<button type="button" class="pvm-ib pvm-copy" title="Salin link dokumen" aria-label="Salin link dokumen">' + icon('link', 14) + '</button>' +
+      '<button type="button" class="pvm-ib pvm-x" title="Tutup (Esc)" aria-label="Tutup pratinjau">' + icon('close', 14) + '</button></div>' +
+      '<div class="pvm-body"><div class="pvm-load">Memuat dokumen…</div><iframe title="Pratinjau dokumen" src="' + esc(info.preview) + '" referrerpolicy="no-referrer-when-downgrade"></iframe></div>' +
+      '<div class="pvm-foot">' + icon('info', 13) + '<span>Dokumen tidak tampil? Akun Google di browser ini mungkin belum punya akses.</span>' +
+      '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Buka di tab baru</a><span>atau</span><a href="' + esc(info.download) + '" target="_blank" rel="noopener noreferrer">unduh</a></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) { if (e.target === m) closePreview(); });
+    m.querySelector('.pvm-x').addEventListener('click', closePreview);
+    m.querySelector('.pvm-copy').addEventListener('click', function () {
+      var b = this; copyText(url).then(function () { toast('Link dokumen disalin'); b.title = 'Tersalin'; }).catch(function () { toast('Gagal menyalin link', true); });
+    });
+    closePreview.onKey = function (e) { if (e.key === 'Escape') closePreview(); };
+    document.addEventListener('keydown', closePreview.onKey);
+    m.querySelector('.pvm-x').focus();
+  }
+
   PAGES.background = function () {
     var s = state.settings, B = PAGES.background;
     var editing = B.editId === undefined ? null : B.editId;
     var cur = editing && editing !== 'new' ? state.positions.filter(function (p) { return p.id === editing; })[0] : null;
-    function fileCell(url, label) { return url ? '<a class="btn btn-sm btn-soft" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : '<span class="sub">Belum diisi</span>'; }
+    var pfCur = B.pfId === undefined ? null : state.positions.filter(function (p) { return p.id === B.pfId; })[0];
+    function pfUrl(p) { return p.portfolio_url || s.portfolio_url || ''; }
+    function docCell(p, kind) {
+      var url = kind === 'cv' ? p.cv_url : p.cover_url, label = kind === 'cv' ? 'CV' : 'Surat Pengantar';
+      if (!url) return '<span class="sub">Belum diisi</span>';
+      return '<button type="button" class="doc-btn" data-pv="' + p.id + ':' + kind + '" aria-label="Pratinjau ' + label.toLowerCase() + ' ' + esc(p.name) + '" title="Klik untuk pratinjau">' +
+        '<span class="doc-ic">' + icon(kind === 'cv' ? 'doc' : 'mail', 15) + '</span><span class="doc-n">' + label + '</span></button>';
+    }
     var rows = state.positions.map(function (p) {
-      return '<tr><td class="company">' + esc(p.name) + '</td><td>' + fileCell(p.cv_url, 'Buka CV') + '</td><td>' + fileCell(p.cover_url, 'Buka surat') + '</td>' +
-        '<td><div class="actions" style="margin:0"><button class="btn btn-sm" type="button" data-edit="' + p.id + '">Ubah</button><button class="btn btn-sm btn-danger" type="button" data-pdel="' + p.id + '">Hapus</button></div></td></tr>';
+      var u = pfUrl(p);
+      var pf = '<div class="pf-icons"><a class="ibtn" href="' + esc(u || '#') + '" target="_blank" rel="noopener noreferrer" aria-label="Buka portofolio ' + esc(p.name) + '" title="' + esc(u || 'Belum ada link') + '"' + (u ? '' : ' style="opacity:.4;pointer-events:none"') + '>' + icon('link', 15) + '</a>' +
+        '<button type="button" class="ibtn" data-pcopy="' + p.id + '" aria-label="Salin link portofolio ' + esc(p.name) + '" title="Salin link"' + (u ? '' : ' disabled') + '>' + icon('copy', 15) + '</button>' +
+        '<button type="button" class="ibtn" data-pfedit="' + p.id + '" aria-label="Ubah link portofolio ' + esc(p.name) + '" title="Ubah link portofolio">' + icon('edit', 15) + '</button></div>';
+      var ok = p.cv_url && p.cover_url;
+      return '<tr><td class="company">' + esc(p.name) + '</td><td>' + docCell(p, 'cv') + '</td><td>' + docCell(p, 'cover') + '</td><td>' + pf + '</td>' +
+        '<td><span class="badge ' + (ok ? 's-terkirim' : 's-dibuka') + '">' + (ok ? 'Lengkap' : 'Belum lengkap') + '</span></td>' +
+        '<td><div class="actions" style="margin:0;justify-content:flex-end"><button class="btn btn-sm" type="button" data-edit="' + p.id + '">Ubah</button><button class="btn btn-sm btn-danger" type="button" data-pdel="' + p.id + '">Hapus</button></div></td></tr>';
     }).join('');
     var form = editing ? '<form id="pos-form" class="form" style="margin-top:16px"><h3 style="font-size:13.5px">' + (cur ? 'Ubah posisi' : 'Tambah posisi') + '</h3>' +
       '<label for="pf-name">Nama posisi</label><input id="pf-name" value="' + esc(cur ? cur.name : '') + '">' +
       '<label for="pf-cv">Link CV (Google Drive)</label><input id="pf-cv" type="url" placeholder="https://drive.google.com/file/d/..." value="' + esc(cur ? cur.cv_url : '') + '">' +
       '<label for="pf-cover">Link template surat pengantar (Google Docs)</label><input id="pf-cover" type="url" placeholder="https://docs.google.com/document/d/..." value="' + esc(cur ? cur.cover_url : '') + '">' +
-      '<span class="hint">Placeholder di template surat: {{tanggal}}, {{nama_perusahaan}}, {{posisi}}. Dokumen harus bisa dibuka oleh akun Google yang menjalankan Apps Script.</span>' +
+      '<label for="pf-port">Link portofolio (opsional)</label><input id="pf-port" type="url" placeholder="https://" value="' + esc(cur ? cur.portfolio_url : '') + '">' +
+      '<span class="hint">Placeholder di template surat: {{tanggal}}, {{nama_perusahaan}}, {{posisi}}, {{link_portofolio}}. Dokumen harus bisa dibuka oleh akun Google yang menjalankan Apps Script. Kalau link portofolio kosong, link bawaan dipakai.</span>' +
       '<div class="actions"><button class="btn btn-primary" type="submit">Simpan</button><button class="btn" type="button" id="pf-cancel">Batal</button></div></form>' : '';
-    var fields = [
-      { key: 'portfolio_url', label: 'Link portofolio', type: 'url', hint: 'Mengisi {{link_portofolio}} di email dan surat.' },
-      { key: 'cover_text', label: 'Teks surat untuk job portal', type: 'textarea', h: 300, hint: 'Disalin saat membuka lowongan di portal (mode tab baru). Placeholder: {{nama_perusahaan}}, {{posisi}}, {{tanggal}}, {{link_portofolio}}.' }
-    ];
-    view.innerHTML = '<div style="display:flex;flex-direction:column;gap:16px"><section class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1 1 auto"><h2>Posisi dan Dokumen</h2><span class="sub">Setiap posisi memakai CV dan surat pengantarnya sendiri saat lamaran dikirim.</span></div><button class="btn btn-primary btn-sm" type="button" id="pos-add" style="flex:0 0 auto">Tambah Posisi</button></div>' +
-      '<div class="table-box"><table style="min-width:560px"><thead><tr><th>POSISI</th><th>CV</th><th>SURAT PENGANTAR</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' + form + '</section>' +
-      '<section class="card"><h2 style="margin-bottom:12px">Portofolio dan Teks Portal</h2>' + settingsForm(fields, 'bg-form') + '</section></div>';
-    bindSettings('bg-form', fields.map(function (f) { return f.key; }));
-    $('#pos-add').addEventListener('click', function () { B.editId = 'new'; PAGES.background(); $('#pf-name').focus(); });
-    view.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { B.editId = Number(b.dataset.edit); PAGES.background(); $('#pf-name').focus(); }); });
+    var pfForm = pfCur ? '<form id="pfe-form" class="form" style="margin-top:16px"><label for="pfe-url">Link portofolio · ' + esc(pfCur.name) + '</label>' +
+      '<input id="pfe-url" type="url" placeholder="https://" value="' + esc(pfCur.portfolio_url || '') + '"><span class="msg" id="pfe-msg" role="alert"></span>' +
+      '<div class="actions"><button class="btn btn-primary btn-sm" type="submit">Simpan link</button><button class="btn btn-sm" type="button" id="pfe-cancel">Batal</button></div></form>' : '';
+    view.innerHTML = '<section class="card"><div class="row" style="margin-bottom:12px"><div style="flex:1 1 auto"><h2>Posisi dan Dokumen</h2><span class="sub">Klik CV atau surat pengantar untuk melihat pratinjaunya. Setiap posisi memakai dokumen dan link portofolionya sendiri saat lamaran dikirim.</span></div><button class="btn btn-primary btn-sm" type="button" id="pos-add" style="flex:0 0 auto">Tambah Posisi</button></div>' +
+      '<div class="table-box"><table style="min-width:860px"><thead><tr><th>POSISI</th><th>CV</th><th>SURAT PENGANTAR</th><th>PORTOFOLIO</th><th>STATUS</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' + pfForm + form + '</section>';
+    $('#pos-add').addEventListener('click', function () { B.editId = 'new'; B.pfId = undefined; PAGES.background(); $('#pf-name').focus(); });
+    view.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { B.editId = Number(b.dataset.edit); B.pfId = undefined; PAGES.background(); $('#pf-name').focus(); }); });
+    view.querySelectorAll('[data-pv]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = b.dataset.pv.split(':'), pos = state.positions.filter(function (x) { return x.id === Number(parts[0]); })[0];
+        if (pos) openPreview(pos, parts[1], b);
+      });
+    });
+    view.querySelectorAll('[data-pcopy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pos = state.positions.filter(function (x) { return x.id === Number(b.dataset.pcopy); })[0];
+        if (!pos || !pfUrl(pos)) return;
+        copyText(pfUrl(pos)).then(function () { toast('Link portofolio disalin'); b.title = 'Tersalin'; }).catch(function () { toast('Gagal menyalin link', true); });
+      });
+    });
+    view.querySelectorAll('[data-pfedit]').forEach(function (b) { b.addEventListener('click', function () { B.pfId = Number(b.dataset.pfedit); B.editId = undefined; PAGES.background(); $('#pfe-url').focus(); }); });
     view.querySelectorAll('[data-pdel]').forEach(function (b) {
       b.addEventListener('click', function () {
         if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Yakin hapus?'; return; }
         api('/api/positions/' + b.dataset.pdel, { method: 'DELETE' }).then(function () { toast('Posisi dihapus'); return reload(); }).catch(function (err) { toast(err.message, true); });
       });
     });
+    if (pfCur) {
+      $('#pfe-cancel').addEventListener('click', function () { B.pfId = undefined; PAGES.background(); });
+      $('#pfe-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var u = $('#pfe-url').value.trim();
+        if (u && !/^https:\/\/\S+\.\S+$/.test(u)) { $('#pfe-msg').textContent = 'Link harus diawali https:// dan berupa alamat yang valid.'; return; }
+        var btn = this.querySelector('button[type=submit]');
+        busy(btn, true, 'Menyimpan...');
+        api('/api/positions/' + pfCur.id, { method: 'PUT', body: { name: pfCur.name, cv_url: pfCur.cv_url, cover_url: pfCur.cover_url, portfolio_url: u } })
+          .then(function () { B.pfId = undefined; toast('Link portofolio tersimpan'); return reload(); })
+          .catch(function (err) { $('#pfe-msg').textContent = err.message; busy(btn, false); });
+      });
+    }
     if (editing) {
       $('#pf-cancel').addEventListener('click', function () { B.editId = undefined; PAGES.background(); });
       $('#pos-form').addEventListener('submit', function (e) {
         e.preventDefault();
         var btn = this.querySelector('button[type=submit]');
         busy(btn, true, 'Menyimpan...');
-        var body = { name: $('#pf-name').value, cv_url: $('#pf-cv').value, cover_url: $('#pf-cover').value };
+        var body = { name: $('#pf-name').value, cv_url: $('#pf-cv').value, cover_url: $('#pf-cover').value, portfolio_url: $('#pf-port').value };
         api(cur ? '/api/positions/' + cur.id : '/api/positions', { method: cur ? 'PUT' : 'POST', body: body })
           .then(function () { B.editId = undefined; toast('Posisi tersimpan'); return reload(); })
           .catch(function (err) { toast(err.message, true); busy(btn, false); });
