@@ -492,6 +492,19 @@
       var u = $('#b-url'); if (u && document.activeElement !== u) u.value = i.url;
       var t = $('#cap-text'); if (t) t.textContent = i.title ? 'Halaman: ' + i.title : 'Buka lowongan, lalu klik Lamar di portal.';
     });
+    D.onPortalApply(function (i) {
+      info = i;
+      var urlKey = i.url.split('#')[0];
+      var company = guessCompany(i.title);
+      var src = 'Lainnya';
+      PORTALS.forEach(function (p) { if (p.host.test(i.url.toLowerCase())) src = p.name; });
+      var dupe = state.apps.some(function (a) { return a.job_url && a.job_url.split('#')[0] === urlKey; });
+      if (dupe) { toast('Lowongan ini sudah tercatat.'); return; }
+      if (!company) { $('#cap-btn').click(); toast('Isi nama perusahaan, lalu simpan.'); return; }
+      api('/api/applications', { method: 'POST', body: { company: company, position: $('#p-pos').value, source: src, job_url: /^https:\/\//.test(i.url) ? i.url : '', status: 'dibuka' } })
+        .then(function () { toast('Tercatat otomatis: ' + company + ' (' + src + '). Cek perusahaan di Lamaran bila salah.'); return reload(); })
+        .catch(function (err) { toast(err.message, true); });
+    });
     D.portalOpen(P.last || (PORTALS[cur].search + encodeURIComponent(P.pos || kw)));
     $('#b-back').addEventListener('click', function () { D.portalBack(); });
     $('#b-fwd').addEventListener('click', function () { D.portalForward(); });

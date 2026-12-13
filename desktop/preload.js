@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('hsansDesktop', {
   portalHide: () => ipcRenderer.send('portal:hide'),
   portalBack: () => ipcRenderer.send('portal:back'),
   portalForward: () => ipcRenderer.send('portal:forward'),
+  onPortalApply: (cb) => {
+    ipcRenderer.removeAllListeners('portal:apply');
+    ipcRenderer.on('portal:apply', (_e, info) => cb({ url: String(info.url || ''), title: String(info.title || ''), label: String(info.label || '') }));
+  },
   onPortalNav: (cb) => {
     ipcRenderer.removeAllListeners('portal:nav');
     ipcRenderer.on('portal:nav', (_e, info) => cb({ url: String(info.url || ''), title: String(info.title || '') }));

@@ -11,7 +11,7 @@
   "build": {
     "appId": "id.hsans.career",
     "productName": "Hsans Career",
-    "files": ["main.js", "preload.js", "package.json"],
+    "files": ["main.js", "preload.js", "portal-preload.js", "package.json"],
     "win": { "target": "nsis" },
     "mac": { "target": "dmg" },
     "linux": { "target": "AppImage" }

@@ -39,7 +39,7 @@ function sendNav() {
 
 function ensurePortal() {
   if (portal) return portal;
-  portal = new WebContentsView({ webPreferences: { partition: 'persist:portal', contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  portal = new WebContentsView({ webPreferences: { partition: 'persist:portal', preload: path.join(__dirname, 'portal-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   win.contentView.addChildView(portal);
   const wc = portal.webContents;
   ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-stop-loading'].forEach((ev) => wc.on(ev, sendNav));
@@ -63,6 +63,12 @@ ipcMain.on('portal:bounds', (e, b) => {
   if (!trusted(e) || !portal || !b) return;
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
   portal.setBounds({ x: n(b.x), y: n(b.y), width: n(b.width), height: n(b.height) });
+});
+// Klik tombol Lamar di halaman portal (dikirim oleh portal-preload.js, hanya dari jendela portal).
+ipcMain.on('portal:apply-click', (e, info) => {
+  if (!win || !portal || e.sender !== portal.webContents) return;
+  const wc = portal.webContents;
+  win.webContents.send('portal:apply', { url: wc.getURL(), title: wc.getTitle(), label: String((info && info.label) || '').slice(0, 80) });
 });
 ipcMain.on('portal:hide', (e) => { if (trusted(e) && portal) portal.setVisible(false); });
 ipcMain.on('portal:back', (e) => { if (trusted(e) && portal && portal.webContents.navigationHistory.canGoBack()) portal.webContents.navigationHistory.goBack(); });
